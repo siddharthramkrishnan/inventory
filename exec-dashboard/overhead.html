@@ -759,7 +759,7 @@
     const diff = t.purchases + t.directExpenses - (data.lines.cogs || 0);
     if (Math.abs(diff) > 1) {
       h += '<div class="kpi-note" style="margin-top:8px;">Tally&rsquo;s Purchase and Direct Expense totals differ from the sum of the ledgers listed by '
-        + formatINR(diff) + ' (an entry dated later this month); it clears on the next pull.</div>';
+        + formatINR(diff) + ' (Tally\u2019s group total vs. its listed ledgers; being checked with the accountant).</div>';
     }
     h += '</details>';
     panel.innerHTML = h;
