@@ -166,6 +166,14 @@
   table.tv-sub { width:100%; margin:6px 0 4px 0; background:#fafafa; font-size:12px; }
   table.tv-sub td { padding:3px 6px; border-bottom:1px solid #eee; }
   table.tv-sub tr.tv-grp td { font-weight:600; }
+
+  table.rp { width:100%; border-collapse:collapse; font-size:12px; white-space:nowrap; }
+  table.rp th { text-align:left; font-size:11px; color:#666; border-bottom:2px solid #ddd; padding:6px 8px; }
+  table.rp td { padding:5px 8px; border-bottom:1px solid #f0f0f0; }
+  table.rp td.rp-sec { font-weight:600; background:#f5f7fa; padding-top:9px; }
+  table.rp tr.rp-tot td { border-top:1px solid #999; font-weight:600; }
+  table.rp tr.rp-grp:hover td { background:#fafcff; }
+  details.rp-wrap > summary::-webkit-details-marker { display:none; }
 </style>
 </head>
 <body>
@@ -873,6 +881,119 @@
     });
     document.getElementById('cf-cat-table').innerHTML = c;
     document.getElementById('cf-notes').textContent = (d.notes || []).concat(d.basis ? [d.basis] : []).join(' ');
+    renderRpTally(d);
+  }
+
+  // ---- Receipts & Payments: Tally view (strip view, one column per month) ----
+  // Same report the accountant uses: Gateway of Tally > Receipts and Payments, detailed, strip view.
+  function renderRpTally(d) {
+    const rp = d.rpTally;
+    const host = document.getElementById('cf-content');
+    let panel = document.getElementById('rp-tally-panel');
+    if (!rp || !rp.rows || !rp.rows.length) { if (panel) panel.style.display = 'none'; return; }
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'rp-tally-panel';
+      panel.style.marginTop = '18px';
+      host.appendChild(panel);
+    }
+    panel.style.display = '';
+    const P = rp.periods, n = P.length, ytd = n - 1;
+    const fmt = function (x) { return x ? Math.round(x).toLocaleString('en-IN') : ''; };
+    const esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+    // Group rows (item blank) in Tally's order per section, with their detail lines.
+    const bySection = {};
+    rp.rows.forEach(function (r) {
+      const s = (bySection[r.section] = bySection[r.section] || { order: [], groups: {} });
+      if (!s.groups[r.group]) { s.groups[r.group] = { total: null, items: [] }; s.order.push(r.group); }
+      if (r.item) s.groups[r.group].items.push(r); else s.groups[r.group].total = r.values;
+    });
+    const zero = function () { return P.map(function () { return 0; }); };
+    const sectionTotal = function (sec) {
+      const s = bySection[sec]; const t = zero();
+      if (s) s.order.forEach(function (g) { (s.groups[g].total || zero()).forEach(function (v, i) { t[i] += v; }); });
+      return t;
+    };
+    const any = function (vals) { return vals.some(function (v) { return Math.abs(v) > 0.5; }); };
+    let seq = 0;
+    const cells = function (vals, bold) {
+      return vals.map(function (v, i) {
+        return '<td class="num"' + (i === ytd ? ' style="background:#f7f9fc;' + (bold ? 'font-weight:600;' : '') + '"' : (bold ? ' style="font-weight:600;"' : '')) + '>' + fmt(v) + '</td>';
+      }).join('');
+    };
+    const groupRows = function (sec, labelOverride) {
+      const s = bySection[sec]; if (!s) return '';
+      let h = '';
+      s.order.forEach(function (g) {
+        const grp = s.groups[g]; const tot = grp.total || zero();
+        if (!any(tot)) return;
+        const id = 'rpg-' + (seq++);
+        const kids = grp.items.filter(function (it) { return any(it.values); });
+        h += '<tr class="rp-grp"' + (kids.length ? ' data-toggle="' + id + '" style="cursor:pointer;"' : '') + '><td>'
+          + (kids.length ? '<span class="rp-car" style="color:#2a78d6;font-size:11px;">&#9656;</span> ' : '<span style="display:inline-block;width:14px;"></span>')
+          + '<b>' + esc(labelOverride || g) + '</b></td>' + cells(tot, true) + '</tr>';
+        kids.forEach(function (it) {
+          h += '<tr class="rp-kid" data-parent="' + id + '" style="display:none;"><td style="padding-left:30px;color:#555;">' + esc(it.item) + '</td>' + cells(it.values) + '</tr>';
+        });
+      });
+      return h;
+    };
+    const head = function (label) { return '<tr><td colspan="' + (n + 1) + '" class="rp-sec">' + label + '</td></tr>'; };
+    const totRow = function (label, vals) { return '<tr class="rp-tot"><td>' + label + '</td>' + cells(vals, true) + '</tr>'; };
+
+    const rec = sectionTotal('Receipt'), pay = sectionTotal('Payment');
+    let t = '<table class="rp"><tr><th>Particulars</th>' + P.map(function (p, i) { return '<th class="num"' + (i === ytd ? ' style="background:#f7f9fc;"' : '') + '>' + esc(p) + '</th>'; }).join('') + '</tr>';
+    t += groupRows('Opening', 'Opening Balance');
+    t += head('Receipts');
+    t += groupRows('Receipt');
+    t += totRow('Total receipts', rec);
+    if (any(sectionTotal('Closing (overdrawn)'))) t += groupRows('Closing (overdrawn)', 'Closing Balance (overdrawn bank, shown on receipts side as in Tally)');
+    t += head('Payments');
+    if (any(sectionTotal('Opening (overdrawn)'))) t += groupRows('Opening (overdrawn)', 'Opening Balance (overdrawn bank, shown on payments side as in Tally)');
+    t += groupRows('Payment');
+    t += totRow('Total payments', pay);
+    t += groupRows('Closing', 'Closing Balance');
+    t += '</table>';
+
+    // Reconciliation, year to date: Tally's report vs the cash view above (both in Rs lakh).
+    const L = function (x) { return (x / 1e5).toFixed(1); };
+    const dashIn = d.totals ? d.totals.cashIn : null, dashOut = d.totals ? d.totals.cashOut : null;
+    const tClose = sectionTotal('Closing')[ytd] - sectionTotal('Closing (overdrawn)')[ytd];
+    let rec2 = '';
+    if (dashIn !== null) {
+      const dIn = rec[ytd] / 1e5 - dashIn, dOut = pay[ytd] / 1e5 - dashOut;
+      rec2 = '<table class="rp" style="margin-top:12px;max-width:760px;">'
+        + '<tr><th>Year to date (&#8377; lakh)</th><th class="num">Tally R&amp;P</th><th class="num">Cash view above</th><th class="num">Difference</th></tr>'
+        + '<tr><td>Money in</td><td class="num">' + L(rec[ytd]) + '</td><td class="num">' + dashIn.toFixed(1) + '</td><td class="num">' + dIn.toFixed(1) + '</td></tr>'
+        + '<tr><td>Money out</td><td class="num">' + L(pay[ytd]) + '</td><td class="num">' + dashOut.toFixed(1) + '</td><td class="num">' + dOut.toFixed(1) + '</td></tr>'
+        + '<tr class="rp-tot"><td>Cash at the end</td><td class="num">' + L(tClose) + '</td><td class="num">' + (d.cashToday || 0).toFixed(1) + '</td><td class="num">' + (tClose / 1e5 - (d.cashToday || 0)).toFixed(1) + '</td></tr>'
+        + '</table>'
+        + '<div class="kpi-note" style="margin-top:6px;">The same amount appears in both &ldquo;in&rdquo; and &ldquo;out&rdquo; because Tally counts money that left and came back '
+        + '(fixed deposits, transfers, advances returned) as both a receipt and a payment; the cash view above nets these off. '
+        + 'Cash at the end matches; Tally lists an overdrawn bank account separately, the cash view nets it in.</div>';
+    }
+
+    const wasOpen = !!(panel.querySelector('details') && panel.querySelector('details').open);
+    panel.innerHTML = '<details class="rp-wrap"' + (wasOpen ? ' open' : '') + '>'
+      + '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;">'
+      + '<span class="rp-wcar" style="color:#2a78d6;font-size:14px;">&#9656;</span>'
+      + '<span style="font-size:16px;font-weight:600;">Receipts &amp; Payments &mdash; Tally view</span>'
+      + '<span class="kpi-note" style="margin:0;">for the accountant &middot; click to open</span></summary>'
+      + '<div class="kpi-note" style="margin:10px 0;">Same as TallyPrime: Gateway of Tally &rarr; Receipts and Payments, detailed, strip view by month. '
+      + 'Amounts in &#8377;. Click a group to see its accounts.' + (rp.pulled ? ' Pulled ' + esc(rp.pulled) + '.' : '') + '</div>'
+      + '<div style="overflow-x:auto;">' + t + '</div>' + rec2 + '</details>';
+    const wrap = panel.querySelector('details'), wcar = panel.querySelector('.rp-wcar');
+    const sync = function () { wcar.innerHTML = wrap.open ? '&#9662;' : '&#9656;'; };
+    sync(); wrap.addEventListener('toggle', sync);
+    panel.querySelectorAll('tr[data-toggle]').forEach(function (tr) {
+      tr.addEventListener('click', function () {
+        const id = tr.getAttribute('data-toggle');
+        const kids = panel.querySelectorAll('tr[data-parent="' + id + '"]');
+        const open = kids.length && kids[0].style.display !== 'none';
+        kids.forEach(function (k) { k.style.display = open ? 'none' : 'table-row'; });
+        tr.querySelector('.rp-car').innerHTML = open ? '&#9656;' : '&#9662;';
+      });
+    });
   }
 
   function monthsElapsedInFY() {
