@@ -338,8 +338,36 @@
     el.style.display = 'block';
   }
 
+  // ---- Sign-in kept for this browser tab, so a refresh does not ask again ----
+  const TOKEN_KEY = 'achira_dash_token';
+  function tokenExpiry(t) {
+    try {
+      const b = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return (JSON.parse(atob(b)).exp || 0) * 1000;
+    } catch (e) { return 0; }
+  }
+  function tokenFresh(t) { return !!t && tokenExpiry(t) - Date.now() > 2 * 60 * 1000; }
+  function saveToken(t) { try { sessionStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
+  function storedToken() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
+  function clearToken() { try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+  // Run fn with a valid token; if the hour-long Google sign-in has run out, renew it quietly first.
+  function withFreshToken(fn) {
+    if (tokenFresh(window.__lastToken)) { fn(window.__lastToken); return; }
+    window.__pendingAfterSignIn = fn;
+    try { google.accounts.id.prompt(); } catch (e) { fn(window.__lastToken); }
+  }
+
   function handleCredentialResponse(response) {
-    fetchPnlData(response.credential);
+    const t = response.credential;
+    saveToken(t);
+    window.__lastToken = t;
+    const dashboardShown = document.getElementById('dashboard').style.display === 'block';
+    if (dashboardShown) {
+      const fn = window.__pendingAfterSignIn; window.__pendingAfterSignIn = null;
+      if (fn) fn(t);
+      return;
+    }
+    fetchPnlData(t);
   }
 
   function fetchPnlData(token) {
@@ -350,6 +378,7 @@
       delete window[callbackName];
       script.remove();
       if (data.status !== 'success') {
+        if (/Sign-in could not be verified/.test(data.message || '')) clearToken();
         showGateError(data.message || 'Could not load dashboard. Please try again.');
         return;
       }
@@ -369,6 +398,11 @@
       + '&callback=' + callbackName;
     script.onerror = function () {
       delete window[callbackName];
+      if (!fetchPnlData.__retried) {
+        fetchPnlData.__retried = true;
+        setTimeout(function () { fetchPnlData(token); }, 2000);
+        return;
+      }
       showGateError('Could not reach the dashboard service. Check your connection and try again.');
     };
     document.body.appendChild(script);
@@ -497,7 +531,7 @@
 
         if (el.id === 'pnl-overhead-expand-arrow' && !isOpen && !window.__overheadCategoriesLoaded) {
           window.__overheadCategoriesLoaded = true;
-          fetchOverheadCategoriesForPnl(window.__lastToken);
+          withFreshToken(fetchOverheadCategoriesForPnl);
         }
       });
     });
@@ -1120,7 +1154,7 @@
         document.getElementById('overhead-toggle-arrow').textContent = overheadExpanded ? '▴ Collapse' : '▾ Expand';
         if (overheadExpanded && !overheadLoaded) {
           overheadLoaded = true;
-          fetchOverheadData(window.__lastToken);
+          withFreshToken(fetchOverheadData);
         }
       });
     }
@@ -1339,13 +1373,19 @@
     google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
       callback: handleCredentialResponse,
+      auto_select: true,
+      cancel_on_tap_outside: false,
     });
     google.accounts.id.renderButton(
       document.getElementById('signin-area'),
       { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill' }
     );
+    const kept = storedToken();
+    if (tokenFresh(kept)) fetchPnlData(kept);
+    else { clearToken(); google.accounts.id.prompt(); }
 
     document.getElementById('signout-link').addEventListener('click', function () {
+      clearToken();
       google.accounts.id.disableAutoSelect();
       location.reload();
     });
