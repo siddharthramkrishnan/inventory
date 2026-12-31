@@ -163,8 +163,65 @@
   .bar-fill.reduce{ background:var(--red); }
   .bar-value{ width:80px; text-align:right; flex-shrink:0; font-weight:600; }
 
-  .effect-tag.add{ color:var(--green); font-weight:700; }
-  .effect-tag.reduce{ color:var(--red); font-weight:700; }
+  /* Recent Adjustments — one compact line per entry. Less-used fields
+     (reason, issued to, approved by, Adj ID) open below a row on click. */
+  .recent-head{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:8px; }
+  .recent-head .section-title{ margin:0; }
+  .recent-hint{ font-size:12px; color:var(--muted); }
+  table.recent{ width:100%; border-collapse:collapse; font-size:13.5px; table-layout:fixed; }
+  table.recent th{
+    text-align:left; font-size:12px; font-weight:600; color:var(--muted);
+    padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap;
+  }
+  table.recent td{ padding:10px; border-top:1px solid #eef1f0; vertical-align:middle; }
+  table.recent tbody tr:first-child td{ border-top:none; }
+  table.recent .c-when{ width:140px; white-space:nowrap; color:var(--muted); }
+  table.recent .c-type{ width:110px; }
+  table.recent .c-change{ width:110px; text-align:right; white-space:nowrap; font-weight:700; font-variant-numeric:tabular-nums; }
+  table.recent .c-grn{ width:140px; padding-left:24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  table.recent .c-status{ width:110px; }
+  table.recent .c-change.add{ color:var(--green); }
+  table.recent .c-change.reduce{ color:var(--red); }
+  .recent-row{ cursor:pointer; }
+  .recent-row:hover td, .recent-row.open td{ background:var(--paper); }
+  .recent-toggle{
+    display:flex; align-items:center; gap:10px; width:100%; min-width:0;
+    padding:0; border:none; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;
+  }
+  .recent-toggle:focus-visible{ outline:2px solid var(--accent); outline-offset:4px; border-radius:4px; }
+  .recent-toggle .collapsible-arrow{ color:var(--muted); flex-shrink:0; }
+  .recent-row.open .collapsible-arrow{ transform:rotate(90deg); }
+  .recent-text{ min-width:0; }
+  .recent-name{ display:block; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .recent-row.open .recent-name{ white-space:normal; }
+  .recent-sub{ display:block; font-size:12px; color:var(--muted); margin-top:2px; white-space:nowrap; }
+  .status-badge.neutral{ background:#eef1f0; color:var(--muted); }
+  .status-badge.ok{ background:var(--green-bg); color:var(--green); }
+  table.recent tr.recent-detail td{ background:var(--paper); border-top:none; padding:0 10px 14px 30px; }
+  .recent-detail dl{ display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:10px 24px; margin:0; }
+  .recent-detail dt{ font-size:12px; color:var(--muted); }
+  .recent-detail .phone-only{ display:none; }
+  .recent-detail dd{ margin:2px 0 0; overflow-wrap:anywhere; }
+  @media (max-width:760px){
+    .recent-hint{ display:none; }
+    table.recent, table.recent tbody{ display:block; }
+    table.recent thead{ display:none; }
+    .recent-row{ display:grid; grid-template-columns:minmax(0,1fr) auto; border-top:1px solid #eef1f0; padding:10px 0; }
+    .recent-row:first-child{ border-top:none; }
+    .recent-row:hover td{ background:none; }
+    .recent-row.open, .recent-row.open td{ background:var(--paper); }
+    table.recent .recent-row td{ border:none; padding:2px 0; width:auto; }
+    table.recent .recent-row .c-item{ grid-column:1; grid-row:1; padding-right:12px; }
+    table.recent .recent-row .c-change{ grid-column:2; grid-row:1; }
+    table.recent .recent-row .c-when{ grid-column:1; grid-row:2; padding-left:20px; font-size:12px; }
+    table.recent .recent-row .c-type{ grid-column:2; grid-row:2; text-align:right; }
+    table.recent .recent-row .c-grn, table.recent .recent-row .c-status{ display:none; }
+    table.recent tr.recent-detail:not([hidden]), table.recent tr.recent-detail td{ display:block; }
+    table.recent tr.recent-detail td{ padding:0 0 12px 20px; }
+    .recent-detail dl{ grid-template-columns:1fr 1fr; }
+    .recent-detail .phone-only{ display:block; }
+    .recent-detail .wide{ grid-column:1 / -1; }
+  }
 
   /* Custom tooltip — one shared element for the whole dashboard, shown
      for every [data-tooltip] cell (Department/Subcategory codes),
@@ -282,13 +339,14 @@
     </div>
 
     <div class="card">
-      <p class="section-title">Recent Adjustments (latest 10)</p>
-      <div style="overflow-x:auto">
-        <table class="simple">
-          <thead><tr><th>Adj ID</th><th>Date</th><th>ARN</th><th>Item</th><th>Dept</th><th>Type</th><th>Qty</th><th>Effect</th><th>GRN No.</th><th>Reason</th><th>Issued To</th><th>Status</th><th>Approved By</th></tr></thead>
-          <tbody id="recentBody"></tbody>
-        </table>
+      <div class="recent-head">
+        <p class="section-title">Recent Adjustments</p>
+        <span class="recent-hint">Latest 10. Click a row for details.</span>
       </div>
+      <table class="recent">
+        <thead><tr><th class="c-item">Item</th><th class="c-type">Type</th><th class="c-change">Change</th><th class="c-grn">GRN</th><th class="c-when">When</th><th class="c-status">Status</th></tr></thead>
+        <tbody id="recentBody"></tbody>
+      </table>
     </div>
 
     <div class="two-col">
@@ -622,31 +680,90 @@ function renderOutOfStock(rows) {
   }).join('');
 }
 
+// Rows the person has opened, so the 60s auto-refresh doesn't close them.
+// Adj IDs can repeat in the log, so the key uses the ARN and time as well.
+const openRecentKeys = new Set();
+let recentRows = [];
+
+function recentKey(r) {
+  return [r.adjId, r.arn, r.date, r.time].join('|');
+}
+
+// The log holds two styles: "31/12/2026" + "4:10 PM" from the adjustment
+// form, and "2026-12-31" + "11:01:49" from ARN approvals. Both are shown as
+// "31 Dec, 4:10 pm". Anything else is shown exactly as it was logged.
+function formatRecentWhen(date, time) {
+  const raw = (String(date || '') + ' ' + String(time || '')).trim();
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date);
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!dmy && !ymd) return raw;
+  const y = Number(dmy ? dmy[3] : ymd[1]);
+  const m = Number(dmy ? dmy[2] : ymd[2]);
+  const d = Number(dmy ? dmy[1] : ymd[3]);
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  if (!months[m - 1]) return raw;
+  const day = d + ' ' + months[m - 1] + (y === new Date().getFullYear() ? '' : ' ' + y);
+  const t = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?$/i.exec(String(time || '').trim());
+  if (!t) return time ? day + ', ' + time : day;
+  const h = Number(t[1]);
+  const suffix = t[3] ? t[3].toLowerCase() : (h >= 12 ? 'pm' : 'am');
+  return day + ', ' + (h % 12 || 12) + ':' + t[2] + ' ' + suffix;
+}
+
 function renderRecent(rows) {
   const body = document.getElementById('recentBody');
+  recentRows = rows;
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="13" class="empty-row">No adjustments logged yet.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" class="empty-row">No adjustments logged yet.</td></tr>';
     return;
   }
-  body.innerHTML = rows.map(function(r) {
-    const isAdd = r.effect === '+Add';
-    return '<tr>' +
-      '<td style="font-family:monospace">' + escapeHtml(r.adjId) + '</td>' +
-      '<td>' + escapeHtml(r.date) + ' ' + escapeHtml(r.time) + '</td>' +
-      '<td style="font-family:monospace">' + escapeHtml(r.arn) + '</td>' +
-      '<td>' + escapeHtml(r.itemName) + '</td>' +
-      '<td' + departmentTooltip(r.department) + '>' + escapeHtml(r.department) + '</td>' +
-      '<td>' + escapeHtml(r.adjType) + '</td>' +
-      '<td>' + fmtNum(r.quantity) + '</td>' +
-      '<td class="effect-tag ' + (isAdd ? 'add' : 'reduce') + '">' + (isAdd ? '+ Add' : '− Deduct') + '</td>' +
-      '<td style="font-family:monospace">' + escapeHtml(r.grnNo) + '</td>' +
-      '<td>' + escapeHtml(r.reason) + '</td>' +
-      '<td>' + escapeHtml(r.issuedTo) + '</td>' +
-      '<td>' + escapeHtml(r.status) + '</td>' +
-      '<td>' + escapeHtml(r.approvedBy) + '</td>' +
-    '</tr>';
+  body.innerHTML = rows.map(function(r, i) {
+    const open = openRecentKeys.has(recentKey(r));
+    const effect = String(r.effect || '');
+    // Some old rows hold a broken Effect cell (#NAME?). Show those with no
+    // sign rather than guessing a direction.
+    const dir = effect === '+Add' ? 'add' : (/^[-\u2212]\s*Deduct$/.test(effect) ? 'reduce' : '');
+    const sign = dir === 'add' ? '+' : (dir === 'reduce' ? '−' : '');
+    const status = String(r.status || '');
+    const badge = status === 'Pending' ? 'low' : (status === 'Approved' ? 'ok' : (status === 'Rejected' ? 'out' : 'neutral'));
+    const field = function(label, value, wide) {
+      return '<div' + (wide ? ' class="wide"' : '') + '><dt>' + label + '</dt><dd>' + (escapeHtml(value) || '—') + '</dd></div>';
+    };
+    return '<tr class="recent-row' + (open ? ' open' : '') + '" data-index="' + i + '">' +
+      '<td class="c-item"><button type="button" class="recent-toggle" aria-expanded="' + open + '" aria-controls="recentDetail' + i + '">' +
+        '<span class="collapsible-arrow" aria-hidden="true">▶</span>' +
+        '<span class="recent-text"><span class="recent-name">' + escapeHtml(r.itemName) + '</span>' +
+        '<span class="recent-sub"' + departmentTooltip(r.department) + '>' + escapeHtml(r.arn) + '</span></span>' +
+      '</button></td>' +
+      '<td class="c-type">' + escapeHtml(r.adjType) + '</td>' +
+      '<td class="c-change ' + dir + '">' + sign + fmtNum(r.quantity) + '</td>' +
+      '<td class="c-grn">' + (escapeHtml(r.grnNo) || '—') + '</td>' +
+      '<td class="c-when">' + escapeHtml(formatRecentWhen(r.date, r.time)) + '</td>' +
+      '<td class="c-status">' + (status ? '<span class="status-badge ' + badge + '">' + escapeHtml(status) + '</span>' : '—') + '</td>' +
+    '</tr>' +
+    '<tr class="recent-detail" id="recentDetail' + i + '"' + (open ? '' : ' hidden') + '><td colspan="6"><dl>' +
+      field('Reason', r.reason, true) +
+      field('Issued to', r.issuedTo) +
+      field('Approved by', r.approvedBy) +
+      field('Adj ID', r.adjId) +
+      '<div class="phone-only"><dt>GRN</dt><dd>' + (escapeHtml(r.grnNo) || '—') + '</dd></div>' +
+      '<div class="phone-only"><dt>Status</dt><dd>' + (escapeHtml(status) || '—') + '</dd></div>' +
+    '</dl></td></tr>';
   }).join('');
 }
+
+// Delegated because renderRecent() replaces the rows on every refresh.
+document.getElementById('recentBody').addEventListener('click', function(e) {
+  const row = e.target.closest('.recent-row');
+  if (!row || String(window.getSelection())) return; // don't toggle while copying text
+  const i = Number(row.dataset.index);
+  const open = !row.classList.contains('open');
+  row.classList.toggle('open', open);
+  row.querySelector('.recent-toggle').setAttribute('aria-expanded', open);
+  document.getElementById('recentDetail' + i).hidden = !open;
+  if (open) openRecentKeys.add(recentKey(recentRows[i]));
+  else openRecentKeys.delete(recentKey(recentRows[i]));
+});
 
 function renderGroupTable(bodyId, rows, labelKey, tooltipFn) {
   const body = document.getElementById(bodyId);
