@@ -918,7 +918,7 @@ function renderResults() {
     tr.innerHTML =
       '<td>' + d.sourceHtml + '</td>' +
       '<td>' + (d.grnNo || '') + '</td>' +
-      '<td>' + (d.grnDate || '') + '</td>' +
+      '<td>' + String(d.grnDate || '').split(', ').map(function(p) { return '<span style="white-space:nowrap">' + p + '</span>'; }).join(', ') + '</td>' +
       '<td>' + (d.poNo || '') + '</td>' +
       '<td>' + (d.vendor || '') + '</td>' +
       '<td style="white-space:normal">' + (d.materialDescription || '') + '</td>' +
