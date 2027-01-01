@@ -354,6 +354,7 @@
             <th>Vendor</th>
             <th>Material</th>
             <th>Qty</th>
+            <th title="Stock in the app now. A dash means this GRN isn't linked to an item in the app.">Balance now</th>
             <th>Status</th>
             <th>Verified By</th>
             <th>Total Amount</th>
@@ -835,6 +836,16 @@ function currencySymbol(code) {
   return '₹';
 }
 
+// Current stock of the item, with its ARN underneath so it's clear which
+// item the figure belongs to. The server only sends it when it's certain.
+function balanceHtml(r) {
+  if (r.balance == null || r.balance === '') return '—';
+  const n = Number(r.balance);
+  const text = isNaN(n) ? String(r.balance) : (Math.round(n * 100) / 100).toLocaleString('en-IN');
+  return '<b>' + escapeAttr(text) + '</b>' + (r.balanceUnit ? ' ' + escapeAttr(r.balanceUnit) : '') +
+    '<div style="font-size:11px;color:var(--muted)">' + escapeAttr(r.balanceArn) + '</div>';
+}
+
 function renderResults() {
   const sortKey = document.getElementById('f-sort').value;
   const sorted = lastResults.slice().sort(SORT_COMPARATORS[sortKey] || SORT_COMPARATORS['grnDate-desc']);
@@ -873,7 +884,7 @@ function renderResults() {
   body.innerHTML = '';
 
   if (sorted.length === 0) {
-    body.innerHTML = '<tr><td colspan="12" style="color:var(--muted);white-space:normal">No GRNs found matching your search.</td></tr>';
+    body.innerHTML = '<tr><td colspan="13" style="color:var(--muted);white-space:normal">No GRNs found matching your search.</td></tr>';
     return;
   }
 
@@ -906,6 +917,7 @@ function renderResults() {
       '<td>' + (d.vendor || '') + '</td>' +
       '<td style="white-space:normal">' + (d.materialDescription || '') + '</td>' +
       '<td>' + (d.quantity != null ? d.quantity : '') + '</td>' +
+      '<td>' + balanceHtml(r) + '</td>' +
       '<td>' + d.statusHtml + '</td>' +
       '<td>' + (d.verifiedBy || '') + '</td>' +
       '<td>' + (d.amountHtml || '') + '</td>' +
@@ -1024,14 +1036,14 @@ function exportResultsToExcel() {
     showMsg('No results to export.', 'error');
     return;
   }
-  const headers = ['Source', 'GRN Number', 'GRN Date', 'PO Number', 'Vendor', 'Material Description', 'Quantity', 'Unit', 'Verification Status', 'Verified By', 'Total Amount', 'Currency', 'Category'];
+  const headers = ['Source', 'GRN Number', 'GRN Date', 'PO Number', 'Vendor', 'Material Description', 'Quantity', 'Unit', 'Balance Now', 'Balance Unit', 'ARN', 'Verification Status', 'Verified By', 'Total Amount', 'Currency', 'Category'];
   const dataRows = currentSortedResults.map(function(r) {
     const d = getRowDisplay(r);
     // d.quantity (not r.quantity) so Master Item rows correctly export
     // Stock On Hand here — getRowDisplay() maps that source's own
     // quantity-shaped field into d.quantity for exactly this reason;
     // r.unit is a field name shared as-is across all three sources.
-    return [d.sourceLabel, d.grnNo, excelDateCell(d.grnDate), d.poNo, d.vendor, d.materialDescription, d.quantity, r.unit, d.statusText, d.verifiedBy, d.amountText, d.currency, d.category];
+    return [d.sourceLabel, d.grnNo, excelDateCell(d.grnDate), d.poNo, d.vendor, d.materialDescription, d.quantity, r.unit, r.balance, r.balanceUnit, r.balanceArn, d.statusText, d.verifiedBy, d.amountText, d.currency, d.category];
   });
   const csv = [headers].concat(dataRows).map(function(rowValues) {
     return rowValues.map(csvEscape).join(',');
