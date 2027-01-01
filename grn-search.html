@@ -47,7 +47,7 @@
     margin-bottom:8px;
   }
   .home-nav-link:hover{ background:rgba(255,255,255,0.28); }
-  .wrap{ max-width:960px; margin:0 auto; padding:16px 14px 60px; }
+  .wrap{ max-width:1400px; margin:0 auto; padding:16px 14px 60px; }
   .card{
     background:var(--card);
     border:1px solid var(--line);
@@ -213,6 +213,12 @@
   table.results tr.result-row:hover td{ background:#f3f6f5; }
   .action-cell{ display:flex; gap:6px; }
   #resultsWrap{ overflow-x:auto; }
+  /* the results table gets the full width; everything else stays readable */
+  .wrap > :not(#resultsCard){ max-width:932px; margin-left:auto; margin-right:auto; }
+  /* GRN Date and Vendor may wrap, so Balance fits without scrolling */
+  table.results td:nth-child(3), table.results td:nth-child(5){ white-space:normal; }
+  table.results td:nth-child(3){ min-width:84px; }
+  table.results td:nth-child(5){ min-width:110px; }
   .row{
     display:flex;
     justify-content:space-between;
